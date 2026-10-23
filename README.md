@@ -8,6 +8,14 @@ consumes. A portable principle layer sits under that stack, and it survives the
 next major version. It covers the browser-facing application only, and the
 Django backend is out of scope.
 
+[![Security: A — Skills Directory](https://www.skillsdirectory.com/api/skills/n-shadloo-frontend-production-engineer/badge)](https://www.skillsdirectory.com/skills/n-shadloo-frontend-production-engineer)
+[![npx skills](https://img.shields.io/badge/npx_skills-add_n--shadloo%2Ffrontend--production--engineer-black?logo=npm)](https://www.skills.sh/n-shadloo/frontend-production-engineer/frontend-production-engineer)
+![Claude Code](https://img.shields.io/badge/Claude_Code-Skill-D97757?logo=anthropic&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js_%26_React-TypeScript-000000?logo=nextdotjs&logoColor=white)
+![Django DRF](https://img.shields.io/badge/Django_%2B_DRF-Backend_Aligned-092E20?logo=django&logoColor=white)
+[![License: MIT](https://img.shields.io/github/license/n-shadloo/frontend-production-engineer)](https://github.com/n-shadloo/frontend-production-engineer/blob/main/LICENSE)
+[![GitHub Stars](https://img.shields.io/github/stars/n-shadloo/frontend-production-engineer?style=flat&logo=github)](https://github.com/n-shadloo/frontend-production-engineer/stargazers)
+
 ## Why this exists
 
 A frontend is easy to get to the point where it renders and hard to get to the
@@ -591,6 +599,13 @@ frontend-production-engineer/
 router entry.
 `scripts/` and `assets/` are not present, because no domain ships an executable
 or a template.
+
+## Related Skills
+
+| Skill | Scope | Security Grade |
+| :--- | :--- | :--- |
+| [**secure-code-auditor**](https://github.com/n-shadloo/secure-code-auditor) | Backend security auditing & secure-by-default code generation for Django/DRF and general backends (OWASP Top 10:2025, API Top 10, ASVS 5.0). | [![Security: A](https://www.skillsdirectory.com/api/skills/n-shadloo-secure-code-auditor/badge)](https://www.skillsdirectory.com/skills/n-shadloo-secure-code-auditor) |
+| [**git-authoring**](https://github.com/n-shadloo/git-authoring) | Turns git diffs into clean Conventional Commits, atomic hunk staging, PR descriptions, release notes, and safe repository operations. | [![Security: A](https://www.skillsdirectory.com/api/skills/n-shadloo-git-authoring/badge)](https://www.skillsdirectory.com/skills/n-shadloo-git-authoring) |
 
 ## License
 
