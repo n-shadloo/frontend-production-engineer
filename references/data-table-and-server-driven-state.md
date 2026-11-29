@@ -413,8 +413,9 @@ Key the optimistic write by the same value that `getRowId` returns. Hold the
 pending state and the error state per row, so one failure marks one row rather
 than the whole table. `Escape` returns the cell to the committed value.
 
-A 409 means that another writer changed the record first. Offer a reload or an
-overwrite, and never resolve it in silence.
+A 409 or 412 means that another writer changed the record first (and 428 means an
+`If-Match` precondition was absent). Offer a reload or an intentional overwrite
+carrying the refreshed `ETag`, and never resolve it in silence.
 `references/server-state-and-query-cache.md` owns the snapshot and the rollback,
 and `references/form-submission-and-server-errors.md` owns the map from a DRF
 400 onto a control.
@@ -555,7 +556,7 @@ test("a sort updates the address and fires one request", async ({ page }) => {
       loaded identifiers?
 - [ ] Does the confirmation state the count and the scope of the action?
 - [ ] Does an inline edit hold its pending state and its error state per row,
-      and does it answer a 409?
+      and does it handle a 409 or 412?
 - [ ] Does a pushed row leave the order under the cursor unchanged?
 
 ## Handoffs

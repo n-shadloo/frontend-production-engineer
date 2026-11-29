@@ -90,7 +90,7 @@ the rename. `references/openapi-schema-and-codegen.md` owns the generated enum.
 | A 401 | The session ended | A control that signs in again |
 | A 403 | The permission that the account lacks | The person or the route that grants it |
 | A 404 on a record | The record is gone | The list that holds the rest |
-| A 409 | Another change landed first | A control that reads the record again |
+| A 409 or 412 | Another change landed first | A control that reads the record again |
 | A 429 | The product accepted too many requests | The period that `Retry-After` states |
 | A 5xx | The product failed, and the reader did not | A retry control, and the digest |
 | A network failure | The request never reached the product | A retry control |

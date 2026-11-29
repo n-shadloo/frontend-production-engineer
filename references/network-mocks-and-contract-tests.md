@@ -160,7 +160,7 @@ each one needs a handler that a test can name.
 | 401 | Refresh once, then send the reader to the sign-in route | `unauthorized` |
 | 403 | State the permission, and never name a record the account may not read | `forbidden` |
 | 404 | Render the not-found state of the route | `missing` |
-| 409 | State the conflict, and offer the current value | `conflict` |
+| 409 or 412 | State the conflict or stale `If-Match` precondition, and offer the current value | `conflict`, `preconditionFailed` |
 | 429 with `Retry-After` | Wait for the stated period, and never retry a POST with no idempotency key | `rateLimited` |
 | 500 | Render the error state with a working retry control | `serverError` |
 | A network error | Render the same error state, with no status code on the screen | `networkError` |
@@ -448,7 +448,7 @@ rg --files-with-matches 'HttpResponse.json' src/test/ \
   | xargs rg --files-without-match 'components\["schemas"\]'
 
 # 6. Confirm that a handler exists for each failure shape.
-rg -n 'status: (400|401|403|404|409|429|500)' src/test/msw/
+rg -n 'status: (400|401|403|404|409|412|428|429|500)' src/test/msw/
 
 # 7. Find a legacy MSW 1 idiom. This prints nothing.
 rg -n 'ctx\.json|ctx\.status|from "msw".*\brest\b' src/
@@ -479,8 +479,8 @@ rg -n 'client\.send' src/
 - [ ] Does every handler body carry a type from the generated schema?
 - [ ] Does the project hold a named handler for the 400 field dictionary, the
       401, the 403, and the 404?
-- [ ] Does it also hold one for the 409, the 429, the 500, the network error,
-      and the slow response?
+- [ ] Does it also hold handlers for the 409 or 412, the 429, the 500, the
+      network error, and the slow response?
 - [ ] Does a test assert that a 400 field message lands beside its control?
 - [ ] Does the first page of a paginated handler carry a real `next` URL?
 - [ ] Does the project hold a fixture for the anonymous, the authenticated, the

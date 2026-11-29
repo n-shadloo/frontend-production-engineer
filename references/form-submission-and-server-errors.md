@@ -156,7 +156,8 @@ invalidate, redirect, and `references/data-access-and-mutations.md` owns it.
 | --- | --- | --- | --- |
 | 400 with a field dictionary | Put each message on its control, and move focus to the first one. Never retry. | Never. The answer is deterministic, so a repeat returns it again. | The form needs a path for every field that the serializer can name. |
 | 400 with `non_field_errors` | Render it above the fields, in one alert region. | Never. No control carries the message. | The form needs a region that no field owns. |
-| 409 | State the conflict, keep every value, and offer a reload of the record. | Never. A blind repeat writes over the other change. | The view needs the other version, or a path to fetch it. |
+| 409 or 412 | State the conflict or stale `If-Match` precondition, keep every value, and offer a reload of the record. | Never. A blind repeat writes over the other change. | The view needs the other version (via `ETag` or GET). |
+| 428 | Require the missing precondition: reload the record to obtain its `ETag`, show any changes, and send `If-Match` on resubmit. | Never. Dropping the precondition re-enables lost updates. | An extra read before resubmitting a stale draft. |
 | 422 | Treat it as the 400 row. | The backend gives 422 a different meaning, which the code states. | None beyond the 400 row. |
 | 429 | Read `Retry-After`, hold the submit for that period, and count the period down. | Nothing. The limit is the answer. | The user waits, and the form reports the wait. |
 | 5xx, or a network failure | Render one form-level message, keep every value, and leave the submit operable. | Never on a submit. A throw discards the work that the user did. | No error boundary sees the failure, so the report here must be complete. |
@@ -372,7 +373,7 @@ curl -sSi -X POST "$ORDERS_URL"
 - [ ] Does a repeated POST carry an `Idempotency-Key`?
 - [ ] Does a 5xx keep every value, and leave the submit operable?
 - [ ] Does a 429 read `Retry-After` and report the wait?
-- [ ] Does a 409 keep the values and offer a way to see the other version?
+- [ ] Does a 409 or 412 keep the values and offer a way to see the other version?
 - [ ] Does the reset run after a success alone, with the values that the server
       returned?
 - [ ] Does a success invalidate the cache entry that the write changed?
