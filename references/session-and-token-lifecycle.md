@@ -264,6 +264,54 @@ browser holds no rendered payload of the previous identity.
 Cache in place, and `references/caching-and-revalidation.md` states that a
 server invalidation does not reach the Router Cache.
 
+Browser history caches and React `<Activity>` subtrees survive tab logout unless
+every restored document checks active identity on re-entry:
+
+- Embed a non-sensitive `sessionEpoch` (and `actorId`) in initial Server
+  Component props. Mirror `sessionEpoch` in a readable indicator cookie rotated
+  on sign-in, sign-out, and account switch. Keep tokens, emails, and
+  identifiers out of indicator cookies and browser storage.
+- On `pageshow` (`event.persisted === true`), `visibilitychange`, and
+  `<Activity>` re-entry, compare `renderedEpoch` against `document.cookie`
+  synchronously. Fall back to `{ cache: "no-store" }` session validation when
+  no indicator cookie exists.
+- If the user signed out or changed, conceal restored UI and clear inputs before
+  async calls start. Discard in-memory drafts and call
+  `window.location.replace(...)`, or `location.reload()` to preserve forward
+  history. Never rely on `router.refresh()` alone, which keeps `<Activity>` memory
+  and client state alive.
+- Namespace client draft storage strictly by `[actorId, tenantId, recordId]`.
+  Verify `expectedActorId === session.userId` alongside `verifySession()` in
+  every server write. That blocks a stale User A tab from writing under User B's
+  session.
+- Never trust `Cache-Control: no-store`, `storage` events, `BroadcastChannel`
+  eviction, or `Clear-Site-Data: "cache"` as the primary isolation guard. Chrome
+  caches HTTPS `no-store` pages up to 3 minutes, and frozen tabs drop
+  `storage` events. Safari ignores `BroadcastChannel` bfcache eviction, and
+  `Clear-Site-Data: "cache"` stalls Chrome logouts and behaves inconsistently
+  across Safari releases.
+
+```tsx
+// Wrong: relying on Cache-Control: no-store or BroadcastChannel alone,
+// and calling router.refresh() when a restored tab sees another user.
+// Failure: router.refresh() keeps User A's mounted draft state alive, and
+// Safari does not evict bfcache on BroadcastChannel messages.
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) router.refresh();
+});
+```
+
+```tsx
+// Correct: verify renderedEpoch against the session cookie before revealing restored UI.
+export function guardRestoredIdentity(renderedEpoch: string, clearDraft: () => void) {
+  const liveEpoch = document.cookie.match(/(?:^|;\s*)session_epoch=([^;]+)/)?.[1];
+  if (liveEpoch === renderedEpoch) return true;
+  clearDraft(); // wipe mounted inputs synchronously before replacement
+  window.location.replace(liveEpoch ? window.location.href : "/login");
+  return false;
+}
+```
+
 ### The Django seam
 
 | The endpoint | The request | The response |
@@ -378,6 +426,9 @@ curl -sI -X POST "$NEXT_PUBLIC_API_BASE_URL/api/auth/login/" | rg -i 'set-cookie
 
 # 10. Confirm that a 5xx keeps the session. Stop the backend, load a protected
 #     route, and confirm that the application shows a retry state.
+
+# 11. Confirm that restored history handlers verify sessionEpoch and writes bind expectedActorId.
+rg -n 'pageshow|sessionEpoch|expectedActorId' src/
 ```
 
 ## Review checklist
@@ -401,6 +452,12 @@ curl -sI -X POST "$NEXT_PUBLIC_API_BASE_URL/api/auth/login/" | rg -i 'set-cookie
 - [ ] Does a 5xx leave the session in place?
 - [ ] Does the logout revoke on the server, clear the access token, clear the
       query cache, tell the other tabs, and perform a full load?
+- [ ] Does every restored history entry (`pageshow`, `visibilitychange`,
+      `<Activity>`) compare `renderedEpoch` before rendering user state and
+      hard-replace on mismatch?
+- [ ] Does every authenticated write check `expectedActorId === session.userId`
+      alongside `verifySession()`, and do client drafts key by
+      `[actorId, tenantId, recordId]`?
 - [ ] Are the SimpleJWT lifetimes and the rotation settings of the backend
       recorded beside the client?
 - [ ] Do the auth request and response types come from the generated client?
@@ -433,9 +490,9 @@ curl -sI -X POST "$NEXT_PUBLIC_API_BASE_URL/api/auth/login/" | rg -i 'set-cookie
 - The login form and its fields →
   `references/form-schema-and-field-binding.md`. The field errors of a
   credential failure are `references/form-submission-and-server-errors.md`, and
-  the multi-step flow of an MFA challenge is
-  `references/multi-step-forms-and-unsaved-work.md`. This file owns the error
-  taxonomy that the form maps.
+  the multi-step flow of an MFA challenge and same-account history form merge
+  are `references/multi-step-forms-and-unsaved-work.md`. This file owns the
+  error taxonomy that the form maps and the cross-account history gate.
 - The CSP that makes an injection unable to read a token, and the response
   headers → `references/security-headers-and-csp.md`. The injection sink itself
   is `references/untrusted-markup-and-injection.md`. That domain holds a veto.

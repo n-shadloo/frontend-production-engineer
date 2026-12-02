@@ -287,6 +287,15 @@ the release notes of the installed version. The choreography of a transition
 between two views is
 `references/view-transitions-and-animation-libraries.md`.
 
+Under `cacheComponents: true` (the default for new Next.js 16.4 apps), App
+Router wraps up to 3 visited routes in `<Activity>` instead of unmounting them.
+Hiding runs `useEffect` and `useLayoutEffect` cleanups, while `useRef` persists
+and re-showing re-runs Effects. Reset transient popovers, dialogs, and banners in
+`useLayoutEffect` cleanup, and scope DOM IDs with `useId`. Reset rules for
+saved forms belong in `references/multi-step-forms-and-unsaved-work.md`, and
+hidden-DOM Playwright locator rules belong in
+`references/end-to-end-journeys-and-flake-control.md`.
+
 ### Document metadata and resource preloading
 
 React 19 supports `<title>`, `<meta>`, and `<link>` rendered from inside a
@@ -353,6 +362,9 @@ rg -n 'action=\{' -g '*.tsx' src/
 - [ ] Does every optimistic update run inside a transition?
 - [ ] Does hidden UI that must keep its state use `<Activity>` rather than a
       conditional render?
+- [ ] Do components inside `<Activity>` or `cacheComponents: true` routes clean
+      up transient overlays in `useLayoutEffect` and generate DOM IDs with
+      `useId`?
 
 ## Handoffs
 

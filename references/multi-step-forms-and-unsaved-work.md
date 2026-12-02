@@ -164,6 +164,96 @@ page. That is a browser rule, and no code changes it.
 An autosave replaces the guard only where every value has already reached the
 server. A draft that sits in the browser alone is still unsaved work.
 
+A conditional `beforeunload` listener no longer keeps a page out of the
+back-forward cache in Chrome, Firefox, or Safari once a user accepts Leave.
+Never add an `unload` listener; set `Permissions-Policy: unload=()` instead.
+
+### Restore a form from browser history
+
+Browser history navigation reaches a form through four distinct runtime paths.
+Treat full-document restoration, non-bfcache reloads, Router Cache traversal,
+and `<Activity>` memory separately.
+
+| Return path | How to detect it | DOM and state kept | Main failure |
+| --- | --- | --- | --- |
+| Full-document bfcache restore (`<a href>`, external site, cross-router return) | `pageshow` with `event.persisted === true`, invariant boot id and `performance.timeOrigin`, `navigation.activation.navigationType === "traverse"` (Chrome 123+, Firefox 147+, Safari 26.2+), zero HTML requests; `PerformanceNavigationTiming.type` stays `"navigate"` | Live DOM and JavaScript heap; `storage` events drop while frozen | Skipped HTTP revalidation, stale version, or another account's draft |
+| Non-bfcache history reload (evicted bfcache, `no-store` in Firefox or Safari, or expired Chrome window) | `pageshow` with `event.persisted === false` and `PerformanceNavigationTiming.type === "back_forward"` | Fresh DOM and heap, then browser field refill with no `input` or `change` event | Restored input text diverges from controlled React state |
+| App Router soft Back without `cacheComponents` | `popstate` fires with no `pageshow` event; `navigation.activation.navigationType` stays unchanged | Cached Server Component payloads (exempt from `staleTimes.dynamic`); unmounted page state resets | Replayed stale server payload beside reset or layout-hoisted state |
+| Next.js 16 `<Activity>` soft Back (`cacheComponents: true`) | `popstate` fires across up to 3 routes hidden by segment URL via `display: none`; Effects re-run | Mounted React state and DOM inputs; a fourth route evicts the oldest entry | Saved values and status messages revive on a fresh `<Link>` visit |
+
+Never rely on `Cache-Control: no-store`, `beforeunload`, `storage` events, or
+`PerformanceNavigationTiming.type` to block or detect bfcache. Chrome stores
+HTTPS `no-store` pages in bfcache for up to 3 minutes when cookies, auth state,
+WebSockets, WebTransport, WebRTC, and `no-store` subresources stay unchanged.
+Firefox and Safari still block `no-store` from bfcache. Blind
+`location.reload()` destroys legitimate same-account drafts and scroll state.
+`router.refresh()` merges Server Component props without resetting mounted
+`useState` or uncontrolled `defaultValue` inputs.
+
+Run three gates in order before displaying or merging restored form state:
+
+1. **Account gate first.** Compare non-sensitive `sessionEpoch` on `pageshow`
+   (`event.persisted`), `visibilitychange`, and `<Activity>` re-entry before
+   reading or merging drafts. `references/session-and-token-lifecycle.md` owns
+   immediate DOM masking, client draft key scoping, and hard replacement when an
+   account signs out or changes.
+2. **Selective freshness check second.** On `pageshow` with `event.persisted === true`,
+   fetch record metadata with `{ cache: "no-store" }`. Run the same check on soft
+   Back after a stale interval or cross-tab notice. Model editable form state
+   as a server baseline (`baseVersion` and `baseValues`) plus controlled
+   `dirtyFields`, never uncontrolled `defaultValue`.
+   - When the server version matches `baseVersion`, keep restored inputs and
+     scroll verbatim and skip `router.refresh()`.
+   - When changed server fields miss `dirtyFields`, update `baseVersion`,
+     `baseValues`, and untouched controlled fields while keeping dirty fields
+     verbatim. Call `router.refresh()` only when surrounding server UI depends
+     on the record.
+   - When server changes overlap `dirtyFields`, keep the draft verbatim and hold
+     `baseVersion`. Require an inline merge choice before submit.
+   On non-bfcache history reloads, set `autoComplete="off"` on authenticated edit
+   fields or sync `element.value` into React state once after hydration.
+3. **Safe submit and `<Activity>` reset third.** Send `expectedActorId` and
+   `expectedVersion` (or `If-Match`) in every write. The server checks both live
+   session identity and version atomically before mutating data. Under
+   `cacheComponents: true`, clear fields on submit, inside a guarded
+   `useLayoutEffect` cleanup, or with `form?.reset()`. Key record forms by
+   `[actorId, recordId]`. Reserve `useRouter().bfcacheId` as a migration key
+   only, and note that `bfcacheId` stays constant across query-string and hash
+   navigations.
+
+```tsx
+// Wrong: relying on storage events, forcing location.reload(), or reading props in defaultValue.
+// Failure: storage events drop during bfcache, blind reload wipes valid drafts, and
+// uncontrolled defaultValue ignores server updates after mount.
+useEffect(() => {
+  const onShow = (e: PageTransitionEvent) => {
+    if (e.persisted) window.location.reload();
+  };
+  window.addEventListener("pageshow", onShow);
+  return () => window.removeEventListener("pageshow", onShow);
+}, []);
+```
+
+```tsx
+// Correct: check sessionEpoch first, merge untouched fields on bfcache return,
+// and mount data-backed forms under key={`${renderedActorId}:${recordId}`}.
+useEffect(() => {
+  const onShow = async (e: PageTransitionEvent) => {
+    if (!e.persisted) return;
+    if (readEpochCookie() !== renderedEpoch) {
+      maskAndReplaceToLogin(); // references/session-and-token-lifecycle.md
+      return;
+    }
+    const res = await fetch(`/api/orders/${recordId}/meta`, { cache: "no-store" });
+    const latest = (await res.json()) as OrderMeta;
+    if (latest.version === baseVersionRef.current) return;
+    mergeUntouchedFields(latest, dirtyRef.current); // keep dirtyFields verbatim
+  };
+  window.addEventListener("pageshow", onShow);
+  return () => window.removeEventListener("pageshow", onShow);
+}, [recordId, renderedEpoch]);
+```
+
 ### Ask the user once
 
 A flow must not ask for the same value twice.
@@ -199,6 +289,9 @@ rg -n 'useQueryState\(.*(password|token|card|ssn)' -g '*.ts*' src/
 # 8. Type in a field, then close the tab. Confirm the warning of the browser.
 
 # 9. Submit the flow, then repeat step 7. Confirm that no warning appears.
+
+# 10. Find bfcache and Activity form restoration guards. Read every hit.
+rg -n 'pageshow|persisted|dirtyFields|bfcacheId|autoComplete' -g '*.ts*' src/
 ```
 
 ## Review checklist
@@ -216,6 +309,14 @@ rg -n 'useQueryState\(.*(password|token|card|ssn)' -g '*.ts*' src/
 - [ ] Do the URL and any stored draft hold no password, no payment value, and
       no personal identifier?
 - [ ] Does the flow ask for each answer once?
+- [ ] Does every restored history entry (`pageshow`, `visibilitychange`,
+      `<Activity>`) verify `sessionEpoch` before revealing or merging draft fields?
+- [ ] Does a same-account `pageshow` restore fetch `no-store` version metadata
+      and keep `dirtyFields` untouched when updating clean fields?
+- [ ] Does an `<Activity>` (`cacheComponents: true`) form reset cleanly after
+      submission and key record forms by `[actorId, recordId]`?
+- [ ] Do authenticated edit forms prevent silent native browser refill drift on
+      non-bfcache history reloads?
 
 ## Handoffs
 
@@ -223,7 +324,14 @@ rg -n 'useQueryState\(.*(password|token|card|ssn)' -g '*.ts*' src/
   `references/form-schema-and-field-binding.md`. That file also states the
   `shouldUnregister` default that this flow depends on.
 - The submit, the server error map, and the reset after a success →
-  `references/form-submission-and-server-errors.md`.
+  `references/form-submission-and-server-errors.md`. That file also owns
+  preserving drafts against React 19 Action resets and deployment skew.
+- The account epoch cookie, DOM masking, storage key scoping, and cross-tab
+  logout isolation → `references/session-and-token-lifecycle.md`. That domain
+  holds a veto.
+- The Router Cache, `"use cache: private"`, and `<Activity>` route caching →
+  `references/caching-and-revalidation.md` and
+  `references/suspense-and-actions.md`.
 - The URL parser, the `nuqs` options, and the store that a value crosses a
   route in → `references/client-and-url-state.md`.
 - The context that shares the block state, and the effect cleanup →

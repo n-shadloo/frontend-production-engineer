@@ -141,6 +141,21 @@ A user who sees stale data after a mutation, while a fresh reload is correct,
 is looking at the Router Cache. Call `updateTag()` in the Server Action for
 read-your-writes, or call `router.refresh()` on the client.
 
+Separate three browser cache layers before choosing a fix:
+
+| Layer | What it keeps | When it expires or clears |
+| --- | --- | --- |
+| Router Cache | In-memory Server Component payloads (`staleTimes.dynamic = 0` exempts soft back/forward) | `updateTag()`, `revalidatePath()`, `router.refresh()`, `cacheLife` stale window (`>= 30s` under `"use cache: private"`), or a full load |
+| Next.js 16 `<Activity>` (`cacheComponents: true`) | Up to 3 hidden route DOM and React subtrees (`display: none`, keyed by segment URL) | Explicit reset, a 4th route eviction, user-scoped `key`, or `useRouter().bfcacheId` |
+| Full-document bfcache | Entire live DOM and JavaScript heap (`pageshow` with `event.persisted === true`); bypasses HTTP `no-cache` and `max-age=0` | Timeout (up to 3 minutes for `no-store` HTTPS pages in Chrome without cookie or auth changes; blocked in Firefox and Safari), eviction, or hard navigation |
+
+Functions marked `"use cache: private"` execute per request in production with no
+server cache. They still supply their `cacheLife` stale duration to the client
+Router Cache until a full reload. `router.refresh()` clears only the active
+route's Router Cache. It leaves server `"use cache"` entries, mounted client
+`useState`, and uncontrolled `defaultValue` inputs untouched. It never runs across
+full-document bfcache returns.
+
 ### A dynamic route without a request API
 
 ```tsx
@@ -231,6 +246,8 @@ pnpm build --debug
 - [ ] Is `revalidateTag` always called with the tag and the profile?
 - [ ] Does a mutation that the user must see immediately use `updateTag()`?
 - [ ] Is `router.refresh()` absent, unless no tag can cover the change?
+- [ ] Are `router.refresh()`, `<Activity>`, and full-document bfcache separated
+      when stale data returns across Back navigation?
 - [ ] Does every remaining `unstable_cache` record why it stays?
 - [ ] Does `connection()` precede every non-deterministic value on a route
       that must run per request?
@@ -252,3 +269,7 @@ pnpm build --debug
 - The LCP and the INP effect of a cache decision →
   `references/paint-and-interaction-cost.md`. The first-byte budget over it
   → `references/performance-budgets-and-measurement.md`.
+- Same-account dirty form merge across bfcache and `<Activity>` returns →
+  `references/multi-step-forms-and-unsaved-work.md`. Cross-account session
+  isolation on restored history entries →
+  `references/session-and-token-lifecycle.md`.

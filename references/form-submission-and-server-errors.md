@@ -315,6 +315,24 @@ Return the values with the state. A form that renders from the Action state
 alone loses every value on an error. A submit with no JavaScript is exactly
 that case.
 
+In React 19, `<form action={...}>` clears uncontrolled inputs whenever the
+Action returns normally, even on validation or 409 conflict states. When an
+Action throws, `useActionState` skips its return value completely. For
+draft-preserving forms, use controlled inputs or submit via `onSubmit` with
+`event.preventDefault()` inside `startTransition`. When progressive enhancement
+requires `<form action>`, echo non-sensitive values from `useActionState` to
+`defaultValue` and add an error boundary.
+
+A deploy can rotate encrypted Server Action identifiers while a bfcache tab
+holds an old build. Next.js 16.4 then returns HTTP 409 with
+`"Server Action unavailable."` and throws `UnrecognizedActionError` on the client. Check
+`unstable_isUnrecognizedActionError(error)` from `next/navigation`, or match
+`"Failed to find Server Action"` and `"Server Action unavailable."`. Save
+non-sensitive drafts to actor-scoped `sessionStorage` only when `sessionEpoch`
+still matches. Reload the document to load the new build, then restore the
+draft. For long-lived self-hosted forms without Skew Protection, prefer
+submitting edits to a versioned Route Handler.
+
 `z.flattenError` gives `{ formErrors, fieldErrors }` in Zod 4. It replaces
 `.flatten()`, which Zod 3 held.
 
@@ -379,6 +397,8 @@ curl -sSi -X POST "$ORDERS_URL"
 - [ ] Does a success invalidate the cache entry that the write changed?
 - [ ] Does the code log a status and a field name, and never a field value?
 - [ ] Does an Action return the submitted values with its error state?
+- [ ] Does a draft form using React 19 Actions keep values across validation
+      errors, 409 conflicts, and deployment skew?
 - [ ] Does the Action verify the session inside its own body?
 
 ## Handoffs

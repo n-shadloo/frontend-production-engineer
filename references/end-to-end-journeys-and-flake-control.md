@@ -395,6 +395,32 @@ React 19.2.6 is the security floor, for the reason that
 | Next 16 renamed `middleware.ts` to `proxy.ts` | A journey that asserts on a redirect from the old file | Read `references/app-router-structure.md`, and assert on the served result |
 | Playwright browsers are downloaded, and they age with the library | `npx playwright install --with-deps` absent from the pipeline | Install the browsers for the installed version, and cache them by that version |
 
+### Verify browser history outside Playwright
+
+Playwright launches browsers with `--disable-back-forward-cache` and documents
+that testing back-forward cache restores stays unsupported. Removing that switch
+causes `Page` state timeouts and stale snapshot references because bfcache
+bypass skips `commit`, `domcontentloaded`, and `load` events.
+
+Split history verification across two lanes on a production build (`next build`
+followed by `next start`):
+
+- Run Playwright for App Router soft navigations (`<Link>` and `popstate`),
+  `<Activity>` state, and 3-route eviction. Verify non-bfcache history reloads
+  (`PerformanceNavigationTiming.type === "back_forward"`), React 19 error
+  retention, and server `401`, `409`, or `412` responses.
+- Under `<Activity>`, hidden routes stay mounted with `display: none`. Use
+  `getByRole`, which ignores hidden DOM, or chain `.filter({ visible: true })`.
+  Never target `<Activity>` controls with bare `getByLabel`, `getByPlaceholder`,
+  or `.locator(...)` selectors that trigger strict-mode collisions.
+- Verify full-document bfcache restores outside Playwright in real Chrome,
+  Firefox, and Safari using a production build and DevTools. Confirm `pageshow`
+  with `event.persisted === true`, invariant boot identity and `timeOrigin`, zero
+  HTML fetches, and `navigation.activation.navigationType === "traverse"`.
+  Verify `PerformanceNavigationTiming.type` stays `"navigate"`. Serialize
+  Chromium `notRestoredReasons` properties explicitly in telemetry, and compare
+  `pageshow.persisted` hits against `type === "back_forward"` misses.
+
 ## Verification
 
 ```bash
@@ -468,6 +494,10 @@ npx playwright show-report
 - [ ] Is `trace` set to at least `on-first-retry`?
 - [ ] Did a test that passed on a retry get an issue, rather than a shrug?
 - [ ] Does every skipped test carry an issue link and a date?
+- [ ] Do `<Activity>` tests avoid bare non-role selectors that match hidden
+      `display: none` routes?
+- [ ] Is full-document bfcache restoration verified against a production build
+      in real browsers rather than inferred from Playwright `page.goBack()`?
 
 ## Handoffs
 
