@@ -136,7 +136,7 @@ reach the error boundary.
 | GET, HEAD, PUT, or DELETE fails with 429, 503, or a network error | Retry with an exponential backoff and jitter. Obey `Retry-After`. Cap the attempts at 3. | The endpoint is not idempotent, and the method name does not show it. A DELETE that decrements a counter is one such endpoint. | The user waits for the sum of the backoff periods. Each retry adds load to a backend that is already at its limit. |
 | POST or PATCH, with no idempotency key | NEVER retry. | The backend accepts an idempotency key, which is the next row. | The user reads a failure on a write that may have succeeded, and the user repeats it by hand. |
 | POST with an `Idempotency-Key` header that the backend accepts | Retry is allowed. | The backend no longer accepts the key, or one key carries two different bodies. | The client must make a key for each write and hold it across the attempts. |
-| Any 4xx other than 429 | NEVER retry. The result is deterministic. | Never (unless the caller reloads state or attaches a refreshed `If-Match` after 412 or 428). A deterministic answer does not change on a blind repeat. | The user reads the failure at once, which is the correct result. |
+| Any 4xx other than 429 | NEVER retry. The result is deterministic. | Never, unless the caller attaches a new `If-Match` after 412 or 428. For an in-flight `Idempotency-Key` 409, retry after backoff with the same key. A deterministic answer does not change on a blind repeat. | The user reads the failure at once, which is the correct result. |
 
 A generic retry wrapper over every method is the common failure. It creates a
 second order, a second charge, or a second row, and the user sees one of them.
